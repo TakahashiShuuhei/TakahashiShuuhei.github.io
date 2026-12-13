@@ -537,6 +537,13 @@ function renderBar(el,bar,opt){
     flip=(x-lastX<48)?(flip?0:1):0; lastX=x;
     ctx.setFillStyle('#111'); ctx.fillText(e.sym,x,28-flip*13);
   });
+  // 加線の多い低音(本編は C#1 まで下がる)が下で切れないよう、一番下の符頭・符幹に合わせて高さを広げる
+  let lowY=0;
+  [R,L].forEach(X=>X.notes.forEach(sn=>{
+    try{ lowY=Math.max(lowY,...sn.getYs()); }catch(e){}
+    try{ const s=sn.getStemExtents(); lowY=Math.max(lowY,s.topY,s.baseY); }catch(e){}
+  }));
+  if(lowY+12>Ht) r.resize(W,Math.ceil(lowY+12));
 }
 /* コード e の上で notes ns を弾くときの鍵盤(コードトーン・テンション・スケール・実際に弾く音) */
 function segKeyboard(e,ns){
