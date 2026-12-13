@@ -16,9 +16,9 @@ function midiName(m){return SHARP[m%12]+(Math.floor(m/12)-1);}
 function pcOf(s){ // 'E#' -> 5
   const m=/^([A-G])([#b]?)/.exec(s); return ((PCN[m[1]]+(m[2]==='#'?1:m[2]==='b'?-1:0))%12+12)%12;
 }
-function lab(name){ // octave を落として表示名に
-  const m=/^([A-G])([#b]?)/.exec(name);
-  return state.jp ? JP[m[1]]+m[2] : m[1]+m[2];
+function lab(name){ // octave を落として表示名に(b は ♭ で表示)
+  const m=/^([A-G])(#{1,2}|b{1,2})?/.exec(name), a=(m[2]||'').replace(/b/g,'♭');
+  return state.jp ? JP[m[1]]+a : m[1]+a;
 }
 const COL = {root:'#1e40af', ct:'#2563eb', ten:'#ea580c', pass:'#9ca3af', lh:'#0f766e'};
 function roleCls(r){ if(r==='R') return 'root'; if(r==='経') return 'pass'; if(/9|11|13/.test(r)) return 'ten'; return 'ct'; }
@@ -104,6 +104,108 @@ const TL = [
     scaleSet:d.scale?new Set(d.scale.notes.map(pcOf)):null,
     scaleName:d.scale?d.scale.name:'(スケールではなく、コード全体を半音ずつ平行移動)'};
 });
+
+/* ============ 本編(小節10〜)のコード ============ */
+/* 楽譜(きたかみさん版)のコード名をそのまま使い、構成音・テンション・役割・音のつづりはコード名から作る。
+   1行 = 1小節:「小節番号 拍 コード名 | 拍 コード名 …」(拍は小節の頭=0) */
+const SONG_TL_SRC=`
+10 0 D△7 | 2 C#7(♭9) | 3.5 F#m7
+11 2 G△7/A
+12 0 D△7 | 2 C#7(♭9) | 3.5 F#m7
+13 2 A/E
+14 0 D△7 | 2 Bm7 | 2.75 B♭7 | 3.5 A△7
+15 2 C#7
+16 0 D△7 | 2 D/E | 3.5 A△7
+17 2 C#7(♭9)
+18 0 D△7 | 2 C#7(♭9)
+19 0 F#m7 | 2 G△7/A | 3 A7(9,13)
+20 0 D△7 | 2 C#7(♭9)
+21 0 F#m7 | 2 G△7/A | 3 A7(9,13)
+22 0 D△7 | 2 C#7(♭9)
+23 0 F#m7 | 2 G△7/A | 3 A7(9,13)
+24 0 D△7 | 2 C#7(♭9)
+25 0 F#m7 | 2 G△7/A
+26 0 D△7
+27 0 C#7(♭9)
+28 0 F#m7
+29 0 G△7/A
+30 0 D△7 | 2 D/E | 3.5 A△7
+31 2 G#m7 | 3 C#7(♭9)
+32 0 D△7 | 2 D/E | 2.75 E7(♭9) | 3.5 A△7
+33 2 C#7(#9,♭13)
+35 0 D△7 | 2 G#m7♭5 | 2.75 C#7(♭9) | 3.5 F#m7
+36 2 G△7/A | 3 A7(9,13)
+37 0 D△7 | 2 G#m7♭5 | 3 C#7(♭9)
+38 0 F#m7 | 1 F7(9) | 2 Em7 | 2.75 A7(9,13)
+39 0 D△7 | 2 C#7(♭9)
+40 0 F#m7 | 2 G△7/A | 3 A7(9,13)
+41 0 D△7 | 2 C#7(♭9) | 3 C#7(♭9)/E#
+42 0 F#m7 | 1 F7(9) | 2 Em7 | 3.25 G△7/A
+43 0 E♭△7 | 2 D7(♭9)
+44 0 Gm7 | 2 A♭△7/B♭
+45 0 E♭△7 | 2 D7(♭9)
+46 0 Gm7 | 1 G♭m7 | 2 Fm7 | 3 B♭7(13)
+47 0 E♭△7 | 2 D7(♭9)
+48 0 Gm7 | 2 A♭△7/B♭
+49 0 E♭△7 | 2 Am7♭5 | 3 D7(♭9)
+50 0 Gm7 | 1 G♭7 | 2 Fm7 | 3 A♭△7/B♭
+51 0 E♭△7 | 2 D7(♭9)
+52 0 Gm7 | 2 A♭△7/B♭
+53 0 E♭△7 | 2 Am7♭5 | 3 D7(♭9)
+54 0 Gm7 | 1 G♭m7 | 2 Fm7 | 3 A♭△7/B♭
+55 0 E♭△7 | 2 D7(♭9)
+56 0 Gm7 | 2 A♭△7/B♭
+57 0 E♭△7 | 2 D7(♭9)
+58 0 Gm7 | 0.5 G♭m7 | 1 Fm7`;
+/* 調: from=この小節から。vf=VexFlow の調号、tonic=主音、names=コードにない音のつづり */
+const SONG_KEYS=[
+  {from:10,vf:'A', tonic:9, names:['C','C#','D','D#','E','F','F#','G','G#','A','A#','B']},
+  {from:43,vf:'Bb',tonic:10,names:['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B']}
+];
+function songKey(n){ let k=SONG_KEYS[0]; SONG_KEYS.forEach(x=>{ if(n>=x.from) k=x; }); return k; }   // n=楽譜の小節番号
+const LET7='CDEFGAB', NAT7=[0,2,4,5,7,9,11];
+const ROMAN=['Ⅰ','♭Ⅱ','Ⅱ','♭Ⅲ','Ⅲ','Ⅳ','#Ⅳ','Ⅴ','♭Ⅵ','Ⅵ','♭Ⅶ','Ⅶ'];
+function noteLP(s){ const m=/^([A-G])([#♭b]?)/.exec(s), li=LET7.indexOf(m[1]); return {li,pc:(NAT7[li]+(m[2]==='#'?1:m[2]?-1:0)+12)%12,len:m[0].length}; }
+/* 根音 r から semi 半音・文字で step 個上の音のつづり(E#, Bbb など) */
+function spellUp(r,semi,step){ const li=(r.li+step)%7, pc=(r.pc+semi)%12; let a=((pc-NAT7[li])%12+12)%12; if(a>6)a-=12; return LET7[li]+(a>0?'#'.repeat(a):'b'.repeat(-a)); }
+/* 和音の種類 → [半音, 文字のずれ, 役割] のコードトーンとテンション。#9 は ♭3 と同じ文字でつづる */
+const QUAL={
+  '':    {ct:[[0,0,'R'],[4,2,'3'],[7,4,'5']],               ten:[[2,1,'9'],[6,3,'#11'],[9,5,'13']]},
+  '△7':  {ct:[[0,0,'R'],[4,2,'3'],[7,4,'5'],[11,6,'7']],    ten:[[2,1,'9'],[6,3,'#11'],[9,5,'13']]},
+  'm':   {ct:[[0,0,'R'],[3,2,'♭3'],[7,4,'5']],              ten:[[2,1,'9'],[5,3,'11'],[9,5,'13']]},
+  'm7':  {ct:[[0,0,'R'],[3,2,'♭3'],[7,4,'5'],[10,6,'♭7']],  ten:[[2,1,'9'],[5,3,'11'],[9,5,'13']]},
+  '7':   {ct:[[0,0,'R'],[4,2,'3'],[7,4,'5'],[10,6,'♭7']],   ten:[[1,1,'♭9'],[2,1,'9'],[3,2,'#9'],[6,3,'#11'],[8,5,'♭13'],[9,5,'13']]},
+  'm7♭5':{ct:[[0,0,'R'],[3,2,'♭3'],[6,4,'♭5'],[10,6,'♭7']], ten:[[2,1,'9'],[5,3,'11'],[8,5,'♭13']]}
+};
+/* 分数コードでベースがコードの音でないとき(G△7/A・D/E など)は、ベースを根音にした sus4 の形として見る */
+const SUS={ct:[[0,0,'R'],[7,4,'5'],[10,6,'♭7']],ten:[[1,1,'♭9'],[2,1,'9'],[5,3,'11'],[9,5,'13']]};
+function songChordDef(sym,key){
+  const [main,slash]=sym.split('/'), r=noteLP(main), q=/^(m7♭5|△7|m7|m|7)?/.exec(main.slice(r.len))[1]||'';
+  let root=r, Q=QUAL[q], deg=ROMAN[(r.pc-key.tonic+12)%12]+q;
+  if(slash){
+    const b=noteLP(slash);
+    if(!Q.ct.some(([x])=>(r.pc+x)%12===b.pc)){ root=b; Q=SUS; deg+='/'+ROMAN[(b.pc-key.tonic+12)%12]; }   // 転回形(A/E など)は度数に書かない
+  }
+  const tp=[],np=[],rp={},spell={};
+  Q.ct.forEach(([x,st,role])=>{ const pc=(root.pc+x)%12; tp.push(pc); rp[pc]=role; spell[pc]=spellUp(root,x,st); });
+  Q.ten.forEach(([x,st,role])=>{ const pc=(root.pc+x)%12; if(tp.includes(pc)||np.includes(pc)) return; np.push(pc); rp[pc]=role; spell[pc]=spellUp(root,x,st); });
+  return {sym,deg,tp,np,rp,spell,song:true};
+}
+SONG_TL_SRC.trim().split('\n').forEach(line=>{
+  const n=parseInt(line), key=songKey(n);
+  line.replace(/^\d+\s*/,'').split('|').forEach(part=>{
+    const [beat,sym]=part.trim().split(/\s+/);
+    TL.push({start:(n-2)*384+Math.round(parseFloat(beat)*96),...songChordDef(sym,key)});
+  });
+});
+TL.sort((a,b)=>a.start-b.start);
+/* 本編の音の名前(オクターブつき)。コードトーンはコードに合わせたつづり(E#・F♭ など)、それ以外は調のつづり
+   (テンションまでコード名でつづると、楽譜のコード名と実際の音が合わない所で楽譜とちがうつづりになるため) */
+function songName(p,tick){
+  const c=chordAt(tick), pc=p%12, nm=(c.song&&c.tp.includes(pc)&&c.spell[pc])||songKey(Math.floor(tick/384)+2).names[pc];
+  const a=(nm.match(/#/g)||[]).length-(nm.slice(1).match(/b/g)||[]).length;
+  return nm+(Math.floor((p-a)/12)-1);
+}
 function chordAt(tick){let c=TL[0];for(const e of TL){if(e.start<=tick)c=e;else break;}return c;}
 function roleOf(p,tick){
   const c=chordAt(tick),pc=p%12;
@@ -323,8 +425,19 @@ function pickDur(pos,rem,align){
 function pushRests(evs,from,to){
   while(from<to){ const d=pickDur(from,to-from,true); if(!d)break; evs.push({pos:from,dur:d[0],s:d[1],dot:d[2],notes:null}); from+=d[0]; }
 }
+/* 本編用の休符:拍の区切りをまたがない付点なしの休符。3連符(16tick)の中の休符は3連符の16分休符 */
+function pushBeatRests(evs,from,to){
+  while(from<to){
+    const rem=to-from;
+    if(rem%24!==0&&rem%16===0&&from%16===0){ evs.push({pos:from,dur:16,s:'16',dot:0,notes:null,trip:true}); from+=16; continue; }
+    const d=[[384,'w'],[192,'h'],[96,'q'],[48,'8'],[24,'16'],[12,'32']].find(([v])=>v<=rem&&from%v===0);
+    if(!d) break;
+    evs.push({pos:from,dur:d[0],s:d[1],dot:0,notes:null}); from+=d[0];
+  }
+}
 function barEvents(hand,bar,src,opt){
   opt=opt||{};
+  const rests=opt.beatRests?pushBeatRests:pushRests;
   const t0=bar*384,t1=t0+384;
   const by=new Map();
   (src||INTRO_NOTES).forEach(n=>{ if(n.h===hand&&n.on>=t0&&n.on<t1){ if(!by.has(n.on))by.set(n.on,[]); by.get(n.on).push(n);} });
@@ -339,7 +452,7 @@ function barEvents(hand,bar,src,opt){
     }
   }
   ons.forEach((on,i)=>{
-    const pos=on-t0; if(pos>cur) pushRests(evs,cur,pos);
+    const pos=on-t0; if(pos>cur) rests(evs,cur,pos);
     const g=by.get(on); const maxd=Math.max(...g.map(n=>n.du));
     const next=i+1<ons.length?ons[i+1]-t0:384;
     const lim=Math.min(maxd,next-pos,384-pos);
@@ -351,10 +464,11 @@ function barEvents(hand,bar,src,opt){
     evs.push(ev);
     cur=pos+d[0];
   });
-  if(cur<384) pushRests(evs,cur,384);
+  if(cur<384) rests(evs,cur,384);
   return evs;
 }
-function buildHand(evs,hand){
+function buildHand(evs,hand,o){   // o.key=調号(既定 A)、o.spell=本編のつづり(songName)を使う
+  o=o||{};
   const {StaveNote,Voice,Accidental,Tuplet,Dot}=VF;
   const clef=hand==='R'?'treble':'bass';
   const notes=[],tups=[]; let tgrp=[];
@@ -365,7 +479,9 @@ function buildHand(evs,hand){
     if(!ev.notes){ sn=new StaveNote({clef,keys:[hand==='R'?'b/4':'d/3'],duration:dur+'r'}); }
     else{
       const ps=[...new Set(ev.notes.map(n=>n.p))].sort((a,b)=>a-b);
-      const keys=ps.map(p=>{const nm=midiName(p);return nm[0].toLowerCase()+(nm[1]==='#'?'#':'')+'/'+(Math.floor(p/12)-1);});
+      const keys=ps.map(p=>{
+        if(o.spell){ const m=/^([A-G])(#{1,2}|b{1,2})?(-?\d+)$/.exec(songName(p,ev.tick)); return m[1].toLowerCase()+(m[2]||'')+'/'+m[3]; }
+        const nm=midiName(p);return nm[0].toLowerCase()+(nm[1]==='#'?'#':'')+'/'+(Math.floor(p/12)-1);});
       sn=new StaveNote({clef,keys,duration:dur});
       ps.forEach((p,i)=>{ const c=state.color?COL[roleOf(p,ev.tick)]:'#000'; sn.setKeyStyle(i,{fillStyle:c,strokeStyle:c}); });
     }
@@ -374,28 +490,37 @@ function buildHand(evs,hand){
     if(ev.trip){ tgrp.push(sn); if(tgrp.length===3){tups.push(new Tuplet(tgrp));tgrp=[];} } else tgrp=[];
   });
   const v=new Voice({num_beats:4,beat_value:4}).setMode(Voice.Mode.SOFT).addTickables(notes);
-  Accidental.applyAccidentals([v],'A');
+  Accidental.applyAccidentals([v],o.key||'A');
   return {notes,v,tups};
 }
 function renderBar(el,bar,opt){
   const {Renderer,Stave,StaveNote,Voice,Formatter,Accidental,Beam,Tuplet,Dot,StaveConnector}=VF;
-  const evR=barEvents('R',bar), evL=barEvents('L',bar);
+  const src=opt.src||INTRO_NOTES, bo={carry:!!opt.ties,tieOut:!!opt.ties,beatRests:!!opt.beatRests};   // ties: 小節線をまたぐ音をタイで描く
+  const key=opt.key||'A', ho={key,spell:!!opt.spell};   // key=調号、spell=本編のつづり
+  const evR=barEvents('R',bar,src,bo), evL=barEvents('L',bar,src,bo);
   const nEv=Math.max(evR.filter(e=>e.notes).length,evL.filter(e=>e.notes).length,6);
   const W=Math.min(980,Math.max(480,170+nEv*34)), Ht=270;
   const r=new Renderer(el,Renderer.Backends.SVG); r.resize(W,Ht); const ctx=r.getContext();
-  const top=new Stave(8,40,W-18); top.addClef('treble').addKeySignature('A'); if(bar===opt.first)top.addTimeSignature('4/4');
-  const bot=new Stave(8,140,W-18); bot.addClef('bass').addKeySignature('A'); if(bar===opt.first)bot.addTimeSignature('4/4');
+  const top=new Stave(8,40,W-18); top.addClef('treble').addKeySignature(key); if(bar===opt.first)top.addTimeSignature('4/4');
+  const bot=new Stave(8,140,W-18); bot.addClef('bass').addKeySignature(key); if(bar===opt.first)bot.addTimeSignature('4/4');
   top.setContext(ctx).draw(); bot.setContext(ctx).draw();
   new StaveConnector(top,bot).setType(StaveConnector.type.BRACE).setContext(ctx).draw();
   new StaveConnector(top,bot).setType(StaveConnector.type.SINGLE_LEFT).setContext(ctx).draw();
   new StaveConnector(top,bot).setType(StaveConnector.type.SINGLE_RIGHT).setContext(ctx).draw();
 
-  const R=buildHand(evR,'R'), L=buildHand(evL,'L');
+  const R=buildHand(evR,'R',ho), L=buildHand(evL,'L',ho);
   [R,L].forEach(X=>{ X.beams=[]; try{X.beams=Beam.generateBeams(X.notes);}catch(e){} }); // 音符を描く前に作る(フラッグを消すため)
   const fm=new Formatter(); fm.joinVoices([R.v]); fm.joinVoices([L.v]);
   fm.format([R.v,L.v],top.getNoteEndX()-top.getNoteStartX()-26);
   R.v.draw(ctx,top); L.v.draw(ctx,bot);
   [R,L].forEach(X=>{ X.beams.forEach(b=>b.setContext(ctx).draw()); X.tups.forEach(t=>t.setContext(ctx).draw()); });
+  // 前の小節から続く音・次の小節へ続く音は、片側だけのタイ
+  if(opt.ties) [evR,evL].forEach(evs=>evs.forEach(ev=>{
+    if(!ev.sn||!ev.notes) return;
+    const ps=[...new Set(ev.notes.map(n=>n.p))].sort((a,b)=>a-b);
+    if(ev.tieIn){ const ix=ev.tieIn.map(p=>ps.indexOf(p)); new VF.StaveTie({first_note:null,last_note:ev.sn,first_indices:ix,last_indices:ix}).setContext(ctx).draw(); }
+    if(ev.tieOut){ const ix=ev.tieOut.map(p=>ps.indexOf(p)); new VF.StaveTie({first_note:ev.sn,last_note:null,first_indices:ix,last_indices:ix}).setContext(ctx).draw(); }
+  }));
 
   // コード名ラベル
   const t0=bar*384; let lastX=-99,flip=0;
@@ -476,6 +601,76 @@ function makeBarsView(b0,b1,opt){
     box.appendChild(d);
   }
   return box;
+}
+
+/* ============ 本編(小節10〜):実譜を1小節ずつ、右手・左手に分けて ============ */
+/* 音は song-data.js の SONG_NOTES(ms.json から生成)。小節番号は楽譜の番号(小節2 = bar index 0) */
+const barIx=n=>n-2;
+/* [t0,t1) で鳴っている音(前の小節から続く音も含む)。hand で手をしぼる */
+function songNotesIn(t0,t1,hand){ return SONG_NOTES.filter(n=>n.on<t1&&n.on+n.du>t0&&(!hand||n.h===hand)); }
+/* 小節 n0〜n1 を鳴らす。前の小節から続く音は頭から鳴らす */
+function playSong(n0,n1,hand){
+  const t0=barIx(n0)*384,t1=barIx(n1+1)*384;
+  playItems(songNotesIn(t0,t1,hand).map(n=>{ const on=Math.max(n.on,t0); return {m:n.p,at:(on-t0)/96,d:(n.on+n.du-on)/96}; }));
+}
+function songSong(n0,n1){
+  const t0=barIx(n0)*384,t1=barIx(n1+1)*384, toB=t=>(t-t0)/96;
+  return {title:`丸サ 小節${n0}${n1>n0?'-'+n1:''}`,bpm:PT_BPM,
+    notes:songNotesIn(t0,t1).map(n=>{ const on=Math.max(n.on,t0); return sNote(n.p,toB(on),(n.on+n.du-on)/96,n.h==='L'?'left':'right'); }),
+    memos:chordMemos(t0,t1,toB).sort((a,b)=>a.timing.beat-b.timing.beat)};
+}
+/* 片手の音の並び。( )=同時に弾く和音、タイ= 前の小節から続く(弾き直さない)、〜= 次の小節へ続く */
+function songSeq(t0,t1,hand){
+  const by=new Map();
+  songNotesIn(t0,t1,hand).sort((a,b)=>a.on-b.on||a.p-b.p).forEach(n=>{ const on=Math.max(n.on,t0); if(!by.has(on))by.set(on,[]); by.get(on).push(n); });
+  return [...by.values()].map(g=>{
+    const one=n=>{ const r=roleTxt(n.p,n.on); return `<span style="color:${COL[roleOf(n.p,n.on)]}">${lab(songName(n.p,n.on))}${r?`<small>(${r})</small>`:''}</span>`; };
+    const s=g.length>1?'<span class="chd">('+g.map(one).join(' ')+')</span>':one(g[0]);
+    return (g[0].on<t0?'<small class="tie">タイ</small>':'')+s+(g.some(n=>n.on+n.du>t1)?'〜':'');
+  }).join(' → ')||'—';
+}
+/* 小節内のコード区間ごとに、押さえる音(右手=役割の色、左手=緑)を鍵盤で */
+function songShapes(t0,t1){
+  const wrap=document.createElement('div'); wrap.className='shapes';
+  TL.forEach((e,i)=>{
+    const s=Math.max(e.start,t0), end=Math.min(i+1<TL.length?TL[i+1].start:1e9,t1);
+    if(s>=end) return;
+    const ns=songNotesIn(s,end); if(!ns.length) return;
+    const hl={}; ns.forEach(n=>{ const r=roleTxt(n.p,Math.max(n.on,s)); hl[n.p]={cls:n.h==='L'?'lh':roleCls(r),txt:r}; });
+    const d=document.createElement('div'); d.className='shape';
+    d.innerHTML=`<div class="sh"><b>${e.sym}</b><span class="deg">${e.deg||''}</span></div><div class="kb">${keyboard(hl)}</div>`;
+    wrap.appendChild(d);
+  });
+  return wrap;
+}
+/* 前の小節に、片手が同じ(ちがう音が0)/ほぼ同じ(ちがう音が4つまで)ものがあれば [小節, ちがう音の数] */
+function songBarSet(n,hand){ const t0=barIx(n)*384; return new Set(SONG_NOTES.filter(x=>x.h===hand&&x.on>=t0&&x.on<t0+384).map(x=>(x.on-t0)+':'+x.p+':'+x.du)); }
+function songLike(n,hand){
+  const cur=songBarSet(n,hand); if(!cur.size) return null; let best=null;
+  SONG_BARS.filter(m=>m<n).forEach(m=>{ const o=songBarSet(m,hand); const d=[...cur].filter(x=>!o.has(x)).length+[...o].filter(x=>!cur.has(x)).length; if(!best||d<best[1]) best=[m,d]; });
+  return best&&best[1]<=4?best:null;
+}
+function songLikeHtml(n){
+  const R=songLike(n,'R'), L=songLike(n,'L'), w=x=>`小節${x[0]}と${x[1]?'ほぼ同じ':'同じ'}`;
+  if(R&&L&&R[0]===L[0]&&R[1]===L[1]) return `両手とも${w(R)}`;
+  return [R&&'右手は'+w(R),L&&'左手は'+w(L)].filter(Boolean).join('、');
+}
+function makeSongCard(sg){
+  const [n0,n1]=sg.bars, t0=barIx(n0)*384, t1=barIx(n1+1)*384, one=n0===n1, like=one?songLikeHtml(n0):'';
+  const card=document.createElement('div'); card.className='card song';
+  card.innerHTML=`<div class="h"><span class="plays"><button class="btn" data-h="R">▶ 右手</button><button class="btn" data-h="L">▶ 左手</button><button class="btn" data-h="">▶ 両手</button></span>${like?`<span class="like">${like}</span>`:''}</div>
+    <div class="staves"></div>
+    ${one?`<div class="sq"><div><span class="tag">右手</span>${songSeq(t0,t1,'R')}</div><div><span class="tag">左手</span>${songSeq(t0,t1,'L')}</div></div>`:''}
+    ${sg.pt?`<div class="pt">${sg.pt}</div>`:''}`;
+  const sv=card.querySelector('.staves');
+  for(let n=n0;n<=n1;n++){
+    const d=document.createElement('div'); d.className='staff'; sv.appendChild(d);
+    try{ renderBar(d,barIx(n),{src:SONG_NOTES,ties:true,first:-1,key:songKey(n).vf,spell:true,beatRests:true}); }catch(e){ d.innerHTML='<span class="err">譜面の描画に失敗: '+e.message+'</span>'; console.error(e); }
+  }
+  if(one) card.querySelector('.sq').after(songShapes(t0,t1));
+  card.querySelectorAll('.plays button[data-h]').forEach(b=>{ b.onclick=()=>playSong(n0,n1,b.dataset.h||null); });
+  card.querySelector('.plays').appendChild(ptButton(`song-${n0}${one?'':'-'+n1}`,()=>songSong(n0,n1),'🎹 練習','piano-trainer で練習(右手だけ・左手だけの切り替えも可)'));
+  return card;
 }
 
 /* ============ 実譜の断片(短いフレーズ)カード ============ */
@@ -981,6 +1176,77 @@ const SCALE_STEPS=[
 ];
 STEPS.splice(STEPS.findIndex(s=>s.id==='s7')+1,0,...SCALE_STEPS);
 
+/* ============ 本編(小節10〜) ============ */
+/* 小節ごとのポイント(特徴のある小節だけ)。goal=見出しの下の一言、pt=ポイント */
+const SONG_PT={
+ 10:{goal:'右手は和音の刻み、左手はオクターブ → 3rd へ上がる',
+  pt:'右手は同じ和音を「付点8分+16分休符」で2回。C#7(♭9) は シ・レ・ミ#(=ファ)。4拍目ウラで F#m7 を先取りして、次の小節へタイ。左手は C# → ミ# → 上のミ# と上がり、F#+ミ を先取り。'},
+ 11:{goal:'タイでのばしたあと、G△7/A の和音を2回',
+  pt:'頭は前の小節からのタイ(弾き直さない)。右手は2拍目の16分休符のあとに ラ・ド#。3拍目から G△7(ソ・シ・レ・ファ#)を A の上で2回。左手は F#・ミ を行き来して、低いミ → A へ。'},
+ 13:{goal:'ベースが E に下りて A/E',
+  pt:'頭は前の小節からのタイ。右手は2拍目の16分休符のあとに ラ・ド#、3拍目から A の和音(ラ・ド#・ミ)を2回。左手は F#・ミ・ド# と動いて、3拍目から E のオクターブ。最後の D# で、次の小節の D へ半音でつなぐ。'},
+ 14:{goal:'後半は E の上の和音から A△7 を先取り',
+  pt:'3拍目からは右手 ラ・レ・ファ#、左手は E のオクターブ(楽譜のコード名は Bm7 → B♭7)。4拍目ウラで A△7(ソ#・シ・ド#・ミ)を先取りして、次の小節へタイ。'},
+ 15:{goal:'C#7 は上の音だけ半音下がる',
+  pt:'3拍目の C#7 は、右手 シ・レ・ファ# → シ・レ・ミ#(=ファ)と、いちばん上の音だけが半音下がる。'},
+ 19:{goal:'G△7/A → A7(9,13) は1音だけ動く',
+  pt:'3拍目の G△7/A から4拍目の A7(9,13) へは、右手の レ → ド# の1音だけが動く(ソ・シ・レ・ファ# → ソ・シ・ド#・ファ#)。'},
+ 26:{goal:'左手のベースラインの形をつかむ',
+  pt:'1小節まるごと D△7。左手は ルート → 上のルート → 5th(ラ)… と同じ形を回すベースライン。27〜29小節も左手は同じリズムで、ルートだけ C# → F# → A と変わる。右手は16分のシンコペーションで和音を刻む。'},
+ 31:{goal:'G#m7 → C#7(♭9) は上の2音が半音下がる',
+  pt:'前半は前の小節からの A△7 をのばすだけ。3拍目の G#m7(シ・レ#・ファ#)から4拍目の C#7(♭9)(シ・レ・ミ#)へ、上の2音が半音ずつ下がる。'},
+ 32:{goal:'D△7 を2拍のばしてから、16分で動く',
+  pt:'D△7 は2分音符でのばす。3拍目からの D/E → E7(♭9) は、右手の真ん中の音が レ → ド# と動くだけ。4拍目ウラで A△7 を先取り(左手は A+ソ#)。'},
+ 33:{goal:'左手が高い音まで受け持つ',
+  pt:'左手が高め:ソ# と シ も左手(ヘ音記号の上のほう)。3拍目の C#7(#9,♭13) は右手 レ・ミ#・ラ の2分音符、左手 ド#+シ。'},
+ 34:{goal:'右手だけの3連符のフレーズ',
+  pt:'右手だけのフレーズ(16分音符の3連符)。ミ・ミ#・ラ・シ と上がって、ミ・レ・ド#・レ・ド#・シ… とまわりながら降りてくる。左手は C# のオクターブを1拍目と4拍目に置くだけ。まずはテンポ50で、3連符のかたまりごとに。'},
+ 35:{goal:'後半は付点8分ずつ和音が動く',
+  pt:'2拍目は休み。3拍目から G#m7♭5 → C#7(♭9) → F#m7 と、和音が付点8分ずつ動く。左手は ソ#+ファ# → ド#+ド# → ファ#+ミ。'},
+ 36:{goal:'G△7/A → A7(9,13) を16分2つずつ',
+  pt:'後半は G△7/A → A7(9,13) を16分2つずつ。小節19と同じく、右手は レ → ド# の1音だけが動く。'},
+ 38:{goal:'ベースも右手も半音ずつ下がる',
+  pt:'ベースが F# → F → E と半音ずつ下がる(F#m7 → F7(9) → Em7)。右手も ラ・ド#・ミ・ソ# → ラ・ド・ミ♭・ソ → ソ・シ・レ・ファ# と、ほとんどの音が半音ずつ下がる(和音は16分ウラから)。'},
+ 41:{goal:'4拍目はベースが ミ#(=ファ)に',
+  pt:'4拍目は C#7(♭9)/E#:左手が ミ#(=ファ)のオクターブに下がり、右手は上に ソ# を足す。'},
+ 42:{goal:'半音ずつ下がって転調へ',
+  pt:'小節38と同じく F#m7 → F7(9) → Em7 と半音ずつ下がり、最後は G△7/A。次の小節から B♭ の調(♭2つ)に転調する。'},
+ 43:{goal:'転調:ここから B♭ の調(♭2つ)',
+  pt:'これまでの D△7 → C#7 → F#m7 が、半音上の E♭△7 → D7 → Gm7 になる。右手の E♭△7 は ソ・シ♭・レ・ファ、D7(♭9) は ラ・ド・ミ♭・ファ#。'},
+ 44:{goal:'A♭△7/B♭ = G△7/A の半音上',
+  pt:'後半の A♭△7/B♭ は、これまでの G△7/A を半音上げた形(ラ♭・ド・ミ♭・ソ を B♭ の上で)。'},
+ 46:{goal:'ベースが G → G♭ → F と下がる',
+  pt:'ベースが G → G♭ → F と半音ずつ下がる(小節38の F#m7 → F7 → Em7 と同じ考え方)。右手の G♭m7 は シ♭♭・レ♭・ファ♭(=ラ・ド#・ミ)。'},
+ 49:{goal:'Am7♭5 → D7(♭9) は外側の音が動く',
+  pt:'3拍目の Am7♭5 は左手 A、右手 ソ・ド・ミ♭・ソ。4拍目の D7(♭9) で、右手の下のソ → ラ、上のソ → ファ# と外側の音が動く。'},
+ 50:{goal:'小節46と同じくベースが半音ずつ下がる',
+  pt:'小節46と同じくベースが G → G♭ → F と下がる。今度は G♭7(シ♭・レ♭・ファ♭)。'},
+ 58:{goal:'最後は両手そろって半音ずつ下がる',
+  pt:'最後は Gm7 → G♭m7 → Fm7 と、両手そろって半音ずつ下がって終わる。'}
+};
+/* 2小節ずつ組にして「1小節目 → 2小節目 → 2小節を通す」。小節34(右手だけの3連符)は1小節だけ */
+const SONG_GROUPS=[];
+for(let n=10;n<=33;n+=2) SONG_GROUPS.push([n,n+1]);
+SONG_GROUPS.push([34,34]);
+for(let n=35;n<=57;n+=2) SONG_GROUPS.push([n,n+1]);
+const songId=(n0,n1)=>'m'+n0+(n1>n0?'-'+n1:'');
+const SONG_UNITS=[];
+SONG_GROUPS.forEach(([a,b])=>{
+  SONG_UNITS.push({bars:[a,a],...(SONG_PT[a]||{})});
+  if(b>a) SONG_UNITS.push({bars:[b,b],...(SONG_PT[b]||{})},{bars:[a,b],goal:'右手だけ → 左手だけ → 両手 で通す'});
+});
+STEPS.push(...SONG_UNITS.map(u=>{
+  const [n0,n1]=u.bars, t0=barIx(n0)*384, t1=barIx(n1+1)*384;
+  const chs=TL.filter((e,i)=>e.start<t1&&(i+1<TL.length?TL[i+1].start:1e9)>t0).map(e=>e.sym).join(' → ');
+  return {id:songId(n0,n1),title:n0===n1?`小節${n0}・${chs}`:`小節${n0}〜${n1}を通す`,goal:u.goal||'',song:u};
+}));
+/* 本編のページ(8小節前後ずつ) */
+const SONG_PAGES=[[10,17],[18,25],[26,34],[35,42],[43,50],[51,58]].map(([a,b],i)=>({
+  file:`p${4+i}-song.html`,title:`${5+i}. 本編(小節${a}〜${b})`,
+  desc:a===43?'B♭ の調に転調。1小節ずつ右手・左手・両手 → 2小節を通す。':'1小節ずつ右手・左手・両手 → 2小節を通す。',
+  ids:SONG_UNITS.filter(u=>u.bars[0]>=a&&u.bars[0]<=b).map(u=>songId(...u.bars))}));
+
+
 /* ============ ページ構成 ============ */
 const PAGES = [
   {file:'index.html',   title:'はじめに',          desc:'コード進行の地図と、全体の進め方。',ids:[]},
@@ -988,6 +1254,7 @@ const PAGES = [
   {file:'p1b-scale.html',title:'2. スケール編',desc:'コードの種類から使えるスケールを選ぶ原則と、この曲のコードごとのスケール。',ids:['sx0','sx0a','sx0b','sx0c','sx1','sx2','sx3','sx4','sx5','sx6']},
   {file:'p2-phrase.html',title:'3. フレーズ編(小節2〜5)',desc:'イントロを1〜2拍〜1小節のフレーズに切って、1つずつ「コードトーン → スケール → 実譜」で練習する。',ids:['ph01','ph02','ph03','ph04','ph05','ph06','ph07','ph08','ph09']},
   {file:'p3-score.html', title:'4. フレーズ編(小節6〜9)',desc:'続きのフレーズ(小節6〜9)と、最後に2〜9小節を通す。',ids:['ph10','ph11','ph12','ph13','ph14','ph15','ph16','ph17','s10']},
+  ...SONG_PAGES
 ];
 const PAGE = PAGES.find(p=>p.file===(document.body.dataset.page||'index.html'))||PAGES[0];
 function renderTabs(){
@@ -1047,6 +1314,7 @@ function renderSteps(){
     if(s.usage){ vis.appendChild(makeUsageBlock(s.usage)); }
     if(s.phrase){ vis.appendChild(makeFragCard(s.phrase,{step:true})); }
     if(s.bars){ vis.appendChild(makeBarsView(s.bars[0],s.bars[1],{kb:s.kb})); }
+    if(s.song){ vis.appendChild(makeSongCard(s.song)); }
     sec.querySelector('header').onclick=()=>{ sec.classList.toggle('closed'); const p=loadProg(); p['_c_'+s.id]=sec.classList.contains('closed'); saveProg(p); };
     sec.querySelector('input').onchange=(e)=>{ const p=loadProg(); p[s.id]=e.target.checked; saveProg(p); sec.classList.toggle('done',e.target.checked); updateProg(); };
     host.appendChild(sec);
