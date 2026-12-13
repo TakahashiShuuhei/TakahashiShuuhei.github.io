@@ -537,13 +537,25 @@ function renderBar(el,bar,opt){
     flip=(x-lastX<48)?(flip?0:1):0; lastX=x;
     ctx.setFillStyle('#111'); ctx.fillText(e.sym,x,28-flip*13);
   });
-  // 加線の多い低音(本編は C#1 まで下がる)が下で切れないよう、一番下の符頭・符幹に合わせて高さを広げる
+  fitHeight(r,W,Ht,[...evR,...evL]);   // 本編は C#1 まで下がるので、加線の多い低音が切れないように
+}
+/* 一番下の符頭(♯ を含む)・符幹・タイに合わせて SVG の高さを広げる(はみ出さなければ Ht のまま)。最終的な高さを返す */
+function fitHeight(r,W,Ht,evs){
   let lowY=0;
-  [R,L].forEach(X=>X.notes.forEach(sn=>{
-    try{ lowY=Math.max(lowY,...sn.getYs()); }catch(e){}
-    try{ const s=sn.getStemExtents(); lowY=Math.max(lowY,s.topY,s.baseY); }catch(e){}
-  }));
-  if(lowY+12>Ht) r.resize(W,Math.ceil(lowY+12));
+  evs.forEach(ev=>{
+    const sn=ev.sn; if(!sn) return;
+    let ys=[]; try{ ys=sn.getYs(); }catch(e){}
+    if(!ys.length) return;
+    let y=Math.max(...ys);
+    try{
+      const s=sn.getStemExtents(); y=Math.max(y,s.topY,s.baseY);
+      if((ev.tieIn||ev.tieOut)&&sn.getStemDirection()===VF.Stem.UP) y=Math.max(y,Math.max(...ys)+6);   // 符幹が上の音のタイは符頭の下に弧を描く
+    }catch(e){}
+    lowY=Math.max(lowY,y);
+  });
+  const H=Math.max(Ht,Math.ceil(lowY+15));   // ♯ は符頭の中心から約14px 下まで伸びる
+  if(H>Ht) r.resize(W,H);
+  return H;
 }
 /* コード e の上で notes ns を弾くときの鍵盤(コードトーン・テンション・スケール・実際に弾く音) */
 function segKeyboard(e,ns){
@@ -721,6 +733,7 @@ function drawEvStaff(el,evs,lowP,hiP,labels,hl){
     if(!ps.length) return;
     new VF.StaveTie({first_note:ev.sn,last_note:nx.sn,first_indices:ps.map(p=>pa.indexOf(p)),last_indices:ps.map(p=>pb.indexOf(p))}).setContext(ctx).draw();
   });
+  const H=fitHeight(r,W+40,Ht,evs);   // 低い符頭やタイの弧が下で切れないように
   // 対応部分の背景色(hl: 音の開始tick → 色)。音符より後ろに敷くため SVG の先頭に挿入
   if(hl&&hl.size){
     const svg=el.querySelector('svg'), xs=evs.filter(e=>e.sn).map(e=>({e,x:e.sn.getAbsoluteX()}));
@@ -728,7 +741,7 @@ function drawEvStaff(el,evs,lowP,hiP,labels,hl){
       const col=xs[i].e.notes&&hl.get(xs[i].e.tick); if(!col) continue;
       const x=xs[i].x, l=i>0?(xs[i-1].x+x)/2:x-16, rr=i+1<xs.length?(x+xs[i+1].x)/2:x+24;
       const rc=document.createElementNS('http://www.w3.org/2000/svg','rect');
-      rc.setAttribute('x',l); rc.setAttribute('y',topY-6); rc.setAttribute('width',Math.max(10,rr-l)); rc.setAttribute('height',Ht-topY+2);
+      rc.setAttribute('x',l); rc.setAttribute('y',topY-6); rc.setAttribute('width',Math.max(10,rr-l)); rc.setAttribute('height',H-topY+2);
       rc.setAttribute('rx',4); rc.setAttribute('fill',col); svg.insertBefore(rc,svg.firstChild);
     }
   }
