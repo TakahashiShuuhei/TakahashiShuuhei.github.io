@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>丸サ 読譜ドリル</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="read.html">
+<div class="toolbar"><div class="in">
+  <span hidden><input type="checkbox" id="tg-jp"><input type="checkbox" id="tg-col"><select id="tg-bpm"><option>80</option></select><button id="btn-stop"></button></span>
+  <b>読譜ドリル</b>
+  <span class="prog" id="prog"></span>
+</div></div>
+
+<div class="wrap">
+<header>
+  <h1>読譜ドリル</h1>
+  <nav class="tabs" id="tabs"></nav>
+</header>
+
+<div id="drill"></div>
+<nav class="pager" id="pager"></nav>
+
+</div>
+
+<script src="vendor/vexflow.js"></script>
+<script src="data.js"></script>
+<script src="song-data.js"></script>
+<script src="app.js"></script>
+<script src="read.js"></script>
+</body>
+</html>

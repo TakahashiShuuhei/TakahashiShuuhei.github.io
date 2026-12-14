@@ -1274,7 +1274,8 @@ const PAGES = [
   {file:'p1b-scale.html',title:'2. スケール編',desc:'コードの種類から使えるスケールを選ぶ原則と、この曲のコードごとのスケール。',ids:['sx0','sx0a','sx0b','sx0c','sx1','sx2','sx3','sx4','sx5','sx6']},
   {file:'p2-phrase.html',title:'3. フレーズ編(小節2〜5)',desc:'イントロを1〜2拍〜1小節のフレーズに切って、1つずつ「コードトーン → スケール → 実譜」で練習する。',ids:['ph01','ph02','ph03','ph04','ph05','ph06','ph07','ph08','ph09']},
   {file:'p3-score.html', title:'4. フレーズ編(小節6〜9)',desc:'続きのフレーズ(小節6〜9)と、最後に2〜9小節を通す。',ids:['ph10','ph11','ph12','ph13','ph14','ph15','ph16','ph17','s10']},
-  ...SONG_PAGES
+  ...SONG_PAGES,
+  {file:'read.html',title:'読譜ドリル',desc:'五線の音 → 加線 → 調号 → 和音 → 本編のフレーズ を、画面の鍵盤をタップして読む練習(スマホ向け)。',ids:[],drill:true}
 ];
 const PAGE = PAGES.find(p=>p.file===(document.body.dataset.page||'index.html'))||PAGES[0];
 function renderTabs(){
@@ -1289,8 +1290,8 @@ function renderPager(){
 function renderToc(){
   const el=document.getElementById('toc'); if(!el) return;
   const prog=loadProg();
-  el.innerHTML=PAGES.filter(p=>p.ids.length).map(p=>`<section class="panel toc"><h2><a href="${p.file}">${p.title}</a></h2><p class="small" style="margin:0">${p.desc}</p><ol>${
-    p.ids.map(id=>{ const k=STEPS.findIndex(s=>s.id===id); return `<li value="${k+1}"><a href="${p.file}#${id}">${STEPS[k].title}</a>${prog[id]?' <span class="okmark">✓</span>':''}</li>`; }).join('')}</ol></section>`).join('');
+  el.innerHTML=PAGES.filter(p=>p.ids.length||p.drill).map(p=>`<section class="panel toc"><h2><a href="${p.file}">${p.title}</a></h2><p class="small" style="margin:0">${p.desc}</p>${p.ids.length?`<ol>${
+    p.ids.map(id=>{ const k=STEPS.findIndex(s=>s.id===id); return `<li value="${k+1}"><a href="${p.file}#${id}">${STEPS[k].title}</a>${prog[id]?' <span class="okmark">✓</span>':''}</li>`; }).join('')}</ol>`:''}</section>`).join('');
 }
 
 /* ============ 描画 ============ */
