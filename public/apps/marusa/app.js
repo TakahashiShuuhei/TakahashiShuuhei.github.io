@@ -256,9 +256,11 @@ function nameOfMidi(name,midi){
 }
 
 /* ============ 音 ============ */
-let AC=null, OUT=null, PLAY_END=0;
-const VOL_MIN=-18, VOL_MAX=12;   // 0dB が元の音量。最大 +12dB(振幅4倍)
-function volGain(){ return Math.pow(10,Math.max(VOL_MIN,Math.min(VOL_MAX,+state.vol||0))/20); }
+let AC=null, OUT=null, POST=null, PLAY_END=0;
+const VOL_MIN=-18, VOL_MAX=18;   // 0dB が元の音量。+18dB でピークが上限の 1.0 近くまで届く。これより上げても歪みが増えるだけで、ほとんど大きくならない
+function volDb(){ return Math.max(VOL_MIN,Math.min(VOL_MAX,+state.vol||0)); }
+function volGain(){ return Math.pow(10,volDb()/20); }
+function volPost(){ return .88+.12*Math.max(0,volDb())/VOL_MAX; }   // リミッターの後の倍率。0dB 以下は .88、最大で 1
 function audio(){
   if(!AC){
     AC=new (window.AudioContext||window.webkitAudioContext)();
@@ -266,16 +268,16 @@ function audio(){
     // コンプレッサーが自動で約 +1dB 持ち上げるので、×0.88 で戻して既定(0dB)の音量を元のままにする
     const lim=AC.createDynamicsCompressor();
     lim.threshold.value=-6; lim.knee.value=3; lim.ratio.value=20; lim.attack.value=.001; lim.release.value=.25;
-    const post=AC.createGain(); post.gain.value=.88;
+    POST=AC.createGain(); POST.gain.value=volPost();
     OUT=AC.createGain(); OUT.gain.value=volGain();
-    OUT.connect(lim); lim.connect(post); post.connect(AC.destination);
+    OUT.connect(lim); lim.connect(POST); POST.connect(AC.destination);
   }
   if(AC.state==='suspended') AC.resume(); return AC;
 }
-function stopAll(){ if(AC){try{AC.close();}catch(e){} AC=null; OUT=null; PLAY_END=0; } }
+function stopAll(){ if(AC){try{AC.close();}catch(e){} AC=null; OUT=null; POST=null; PLAY_END=0; } }
 function setVolume(db){
   state.vol=db; saveSettings();
-  if(AC&&OUT) OUT.gain.setTargetAtTime(volGain(),AC.currentTime,.03);
+  if(AC&&OUT){ OUT.gain.setTargetAtTime(volGain(),AC.currentTime,.03); POST.gain.setTargetAtTime(volPost(),AC.currentTime,.03); }
 }
 function tone(m,t,d,v){
   const a=audio(), o=a.createOscillator(), o2=a.createOscillator(), g=a.createGain();
