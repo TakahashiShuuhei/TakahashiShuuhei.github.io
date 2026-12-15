@@ -285,7 +285,7 @@ function rdKbHtml(){
 const rdKey=pc=>document.querySelector(`.akb [data-pc="${pc}"]`);
 function rdClearKeys(){ document.querySelectorAll('.akb button').forEach(b=>b.classList.remove('sel','good','bad','hint')); }
 function rdFlash(b,cls){ b.classList.add(cls); setTimeout(()=>b.classList.remove(cls),260); }
-function rdSound(ms){ if(RD.sound&&ms.length) playItems(ms.map(m=>({m,at:0,d:1.6})),{base:.14}); }
+function rdSound(ms){ if(RD.sound&&ms.length) playItems(ms.map(m=>({m,at:0,d:1.6})),{base:.14,once:true}); }
 /* どの高さの音かを、ピアノ全体の鍵盤で */
 function rdShowLoc(ms){
   const hl={}; ms.forEach(m=>{ hl[m]={cls:'ct',txt:''}; });

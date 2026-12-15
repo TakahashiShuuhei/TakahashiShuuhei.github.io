@@ -1,6 +1,6 @@
 "use strict";
 /* ============ 基本ユーティリティ ============ */
-const state = { jp:false, color:true, bpm:80, vol:0 };   // vol: 音量(dB、0 が元の音量)
+const state = { jp:false, color:true, bpm:80, vol:0, loop:false };   // vol: 音量(dB、0 が元の音量)  loop: リピート再生
 const SET_KEY='marusa-settings-v1';
 try{ Object.assign(state,JSON.parse(localStorage.getItem(SET_KEY)||'{}')); }catch(e){}
 function saveSettings(){ try{localStorage.setItem(SET_KEY,JSON.stringify(state));}catch(e){} }
@@ -256,7 +256,7 @@ function nameOfMidi(name,midi){
 }
 
 /* ============ 音 ============ */
-let AC=null, OUT=null, POST=null, PLAY_END=0;
+let AC=null, OUT=null, POST=null, PLAY_END=0, LOOP=null;
 const VOL_MIN=-18, VOL_MAX=18;   // 0dB が元の音量。+18dB でピークが上限の 1.0 近くまで届く。これより上げても歪みが増えるだけで、ほとんど大きくならない
 function volDb(){ return Math.max(VOL_MIN,Math.min(VOL_MAX,+state.vol||0)); }
 function volGain(){ return Math.pow(10,volDb()/20); }
@@ -274,7 +274,7 @@ function audio(){
   }
   if(AC.state==='suspended') AC.resume(); return AC;
 }
-function stopAll(){ if(AC){try{AC.close();}catch(e){} AC=null; OUT=null; POST=null; PLAY_END=0; } }
+function stopAll(){ clearInterval(LOOP); LOOP=null; if(AC){try{AC.close();}catch(e){} AC=null; OUT=null; POST=null; PLAY_END=0; } }
 function setVolume(db){
   state.vol=db; saveSettings();
   if(AC&&OUT){ OUT.gain.setTargetAtTime(volGain(),AC.currentTime,.03); POST.gain.setTargetAtTime(volPost(),AC.currentTime,.03); }
@@ -291,15 +291,33 @@ function tone(m,t,d,v){
   g.gain.linearRampToValueAtTime(0,t+Math.max(d,.15)+.15);
   o.start(t); o2.start(t); o.stop(t+Math.max(d,.15)+.2); o2.stop(t+Math.max(d,.15)+.2);
 }
-function playItems(items,opt){ // {m, at(拍), d(拍), v(音量の倍率・省略可)}  opt.base=基本音量
-  stopAll(); const a=audio(); const t0=a.currentTime+.06, spb=60/state.bpm;
-  const n=Math.max(1,items.length); const v=(opt&&opt.base)||Math.min(.2,.9/Math.sqrt(n)*.5);
-  items.forEach(it=>tone(it.m,t0+it.at*spb,it.d*spb,v*(it.v===undefined?1:it.v)));
-  PLAY_END=t0+Math.max(0,...items.map(it=>(it.at+it.d)*spb))+.4;
+/* items: {m, at(拍), d(拍), v(音量の倍率・省略可)}
+   opt.base=基本音量  opt.len=1回分の長さ(拍。省略時は音の終わりを拍に切り上げ)  opt.once=リピートの対象にしない */
+const LOOP_REST=1;   // リピートの間に置く休み(拍)
+function playItems(items,opt){
+  stopAll(); opt=opt||{};
+  if(!items.length) return;
+  const a=audio(), v=opt.base||Math.min(.2,.9/Math.sqrt(items.length)*.5);
+  const end=Math.max(...items.map(it=>it.at+it.d)), len=opt.len||Math.ceil(end-1e-6);
+  // 1回分を予約して、次の回の頭の時刻を返す。テンポは毎回読むので、途中で変えると次の回から効く
+  const run=t0=>{
+    const spb=60/state.bpm, cut=state.loop&&!opt.once;   // リピート中は、次の小節へ続く音を終わりで切って、間をちゃんと空ける
+    items.forEach(it=>tone(it.m,t0+it.at*spb,(cut?Math.min(it.d,len-it.at):it.d)*spb,v*(it.v===undefined?1:it.v)));
+    PLAY_END=t0+end*spb+.4;
+    return t0+(len+LOOP_REST)*spb;
+  };
+  let next=run(a.currentTime+.06);
+  if(opt.once) return;
+  // 次の回の少し前に続きを予約する。チェックを外すと今の回で終わる(画面が裏にあるときはタイマーが遅れるので早めに予約)
+  LOOP=setInterval(()=>{
+    if(a.currentTime<next-(document.hidden?2.5:.3)) return;
+    if(!state.loop){ clearInterval(LOOP); LOOP=null; return; }
+    next=run(Math.max(next,a.currentTime+.03));
+  },60);
 }
 function playBars(b0,b1){
   const t0=b0*384,t1=(b1+1)*384;
-  playItems(INTRO_NOTES.filter(n=>n.on>=t0&&n.on<t1).map(n=>({m:n.p,at:(n.on-t0)/96,d:n.du/96})));
+  playItems(INTRO_NOTES.filter(n=>n.on>=t0&&n.on<t1).map(n=>({m:n.p,at:(n.on-t0)/96,d:n.du/96})),{len:(t1-t0)/96});
 }
 
 /* ============ 鍵盤SVG ============ */
@@ -651,7 +669,7 @@ function songNotesIn(t0,t1,hand){ return SONG_NOTES.filter(n=>n.on<t1&&n.on+n.du
 /* 小節 n0〜n1 を鳴らす。前の小節から続く音は頭から鳴らす */
 function playSong(n0,n1,hand){
   const t0=barIx(n0)*384,t1=barIx(n1+1)*384;
-  playItems(songNotesIn(t0,t1,hand).map(n=>{ const on=Math.max(n.on,t0); return {m:n.p,at:(on-t0)/96,d:(n.on+n.du-on)/96}; }));
+  playItems(songNotesIn(t0,t1,hand).map(n=>{ const on=Math.max(n.on,t0); return {m:n.p,at:(on-t0)/96,d:(n.on+n.du-on)/96}; }),{len:(t1-t0)/96});
 }
 function songSong(n0,n1){
   const t0=barIx(n0)*384,t1=barIx(n1+1)*384, toB=t=>(t-t0)/96;
@@ -1376,11 +1394,12 @@ $('tg-jp').onchange=e=>{state.jp=e.target.checked;saveSettings();renderSteps();}
 $('tg-col').onchange=e=>{state.color=e.target.checked;saveSettings();renderSteps();};
 $('tg-bpm').onchange=e=>{state.bpm=+e.target.value;saveSettings();};
 $('btn-stop').onclick=stopAll;
+if($('tg-loop')){ $('tg-loop').checked=state.loop; $('tg-loop').onchange=e=>{state.loop=e.target.checked;saveSettings();}; }
 if($('tg-vol')){
   const tv=$('tg-vol'); tv.min=VOL_MIN; tv.max=VOL_MAX; tv.value=String(state.vol||0);
   tv.oninput=e=>setVolume(+e.target.value);
   // 指を離したら、何も鳴っていなければ確認用にドミソを短く鳴らす
-  tv.onchange=()=>{ const a=audio(); if(a.currentTime>=PLAY_END) playItems([60,64,67].map(m=>({m,at:0,d:.6}))); };
+  tv.onchange=()=>{ const a=audio(); if(a.currentTime>=PLAY_END&&!(LOOP&&state.loop)) playItems([60,64,67].map(m=>({m,at:0,d:.6})),{once:true}); };
 }
 if($('btn-all')){ $('btn-all').onclick=()=>playBars(0,7);
   const pb=ptButton('intro-all',()=>barsSong(0,7),'🎹 piano-trainer で全体を練習','イントロ2〜9小節を piano-trainer に読み込む'); pb.style.marginLeft='8px'; $('btn-all').after(pb); }

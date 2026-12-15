@@ -18,6 +18,7 @@ h3{font-size:15px;margin:14px 0 4px}
 .toolbar label{display:flex;gap:5px;align-items:center;cursor:pointer}
 .toolbar select{font:inherit;padding:2px 4px}
 .toolbar input[type=range]{width:110px;margin:0;accent-color:#2563eb}
+@media(max-width:560px){ .toolbar .in{gap:8px} .toolbar input[type=range]{width:66px} .toolbar .btn{padding:3px 8px} }
 .prog{margin-left:auto;color:var(--sub)}
 button{font:inherit;cursor:pointer}
 .btn{border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 12px;font-size:13px}
