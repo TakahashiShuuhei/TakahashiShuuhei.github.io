@@ -1,6 +1,6 @@
 "use strict";
 /* ============ 基本ユーティリティ ============ */
-const state = { jp:false, color:true, bpm:80 };
+const state = { jp:false, color:true, bpm:80, vol:0 };   // vol: 音量(dB、0 が元の音量)
 const SET_KEY='marusa-settings-v1';
 try{ Object.assign(state,JSON.parse(localStorage.getItem(SET_KEY)||'{}')); }catch(e){}
 function saveSettings(){ try{localStorage.setItem(SET_KEY,JSON.stringify(state));}catch(e){} }
@@ -256,15 +256,33 @@ function nameOfMidi(name,midi){
 }
 
 /* ============ 音 ============ */
-let AC=null;
-function audio(){ if(!AC) AC=new (window.AudioContext||window.webkitAudioContext)(); if(AC.state==='suspended') AC.resume(); return AC; }
-function stopAll(){ if(AC){try{AC.close();}catch(e){} AC=null; } }
+let AC=null, OUT=null, PLAY_END=0;
+const VOL_MIN=-18, VOL_MAX=12;   // 0dB が元の音量。最大 +12dB(振幅4倍)
+function volGain(){ return Math.pow(10,Math.max(VOL_MIN,Math.min(VOL_MAX,+state.vol||0))/20); }
+function audio(){
+  if(!AC){
+    AC=new (window.AudioContext||window.webkitAudioContext)();
+    // 全体音量 → リミッター → 補正。音量を上げて和音が重なっても割れないように、-6dB を超えたところだけ強く圧縮する。
+    // コンプレッサーが自動で約 +1dB 持ち上げるので、×0.88 で戻して既定(0dB)の音量を元のままにする
+    const lim=AC.createDynamicsCompressor();
+    lim.threshold.value=-6; lim.knee.value=3; lim.ratio.value=20; lim.attack.value=.001; lim.release.value=.25;
+    const post=AC.createGain(); post.gain.value=.88;
+    OUT=AC.createGain(); OUT.gain.value=volGain();
+    OUT.connect(lim); lim.connect(post); post.connect(AC.destination);
+  }
+  if(AC.state==='suspended') AC.resume(); return AC;
+}
+function stopAll(){ if(AC){try{AC.close();}catch(e){} AC=null; OUT=null; PLAY_END=0; } }
+function setVolume(db){
+  state.vol=db; saveSettings();
+  if(AC&&OUT) OUT.gain.setTargetAtTime(volGain(),AC.currentTime,.03);
+}
 function tone(m,t,d,v){
   const a=audio(), o=a.createOscillator(), o2=a.createOscillator(), g=a.createGain();
   const f=440*Math.pow(2,(m-69)/12);
   o.type='triangle'; o2.type='sine'; o.frequency.value=f; o2.frequency.value=f*2;
   const g2=a.createGain(); g2.gain.value=.25; o2.connect(g2); g2.connect(g);
-  o.connect(g); g.connect(a.destination);
+  o.connect(g); g.connect(OUT);
   const vol=(v||.16);
   g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(vol,t+.01);
   g.gain.exponentialRampToValueAtTime(vol*.3,t+Math.max(d,.15));
@@ -275,6 +293,7 @@ function playItems(items,opt){ // {m, at(拍), d(拍), v(音量の倍率・省�
   stopAll(); const a=audio(); const t0=a.currentTime+.06, spb=60/state.bpm;
   const n=Math.max(1,items.length); const v=(opt&&opt.base)||Math.min(.2,.9/Math.sqrt(n)*.5);
   items.forEach(it=>tone(it.m,t0+it.at*spb,it.d*spb,v*(it.v===undefined?1:it.v)));
+  PLAY_END=t0+Math.max(0,...items.map(it=>(it.at+it.d)*spb))+.4;
 }
 function playBars(b0,b1){
   const t0=b0*384,t1=(b1+1)*384;
@@ -1355,6 +1374,12 @@ $('tg-jp').onchange=e=>{state.jp=e.target.checked;saveSettings();renderSteps();}
 $('tg-col').onchange=e=>{state.color=e.target.checked;saveSettings();renderSteps();};
 $('tg-bpm').onchange=e=>{state.bpm=+e.target.value;saveSettings();};
 $('btn-stop').onclick=stopAll;
+if($('tg-vol')){
+  const tv=$('tg-vol'); tv.min=VOL_MIN; tv.max=VOL_MAX; tv.value=String(state.vol||0);
+  tv.oninput=e=>setVolume(+e.target.value);
+  // 指を離したら、何も鳴っていなければ確認用にドミソを短く鳴らす
+  tv.onchange=()=>{ const a=audio(); if(a.currentTime>=PLAY_END) playItems([60,64,67].map(m=>({m,at:0,d:.6}))); };
+}
 if($('btn-all')){ $('btn-all').onclick=()=>playBars(0,7);
   const pb=ptButton('intro-all',()=>barsSong(0,7),'🎹 piano-trainer で全体を練習','イントロ2〜9小節を piano-trainer に読み込む'); pb.style.marginLeft='8px'; $('btn-all').after(pb); }
 if($('strip')) renderStrip();
